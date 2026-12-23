@@ -312,6 +312,7 @@ em[style] { display: block; font-style: normal !important; font-size: 14px !impo
 .none { color: var(--soft); font-size: 20px; font-weight: 400; letter-spacing: 0; }
 
 .share-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.share-note { flex-basis: 100%; max-width: 38em; margin-top: 8px; color: var(--soft); font-size: 15px; }
 #copy-status-msg { flex-basis: 100%; min-height: 1.75em; }
 #copy-fallback-box { display: none; flex-basis: 100%; }
 #copy-fallback-box textarea { width: 100%; height: 160px; margin-top: 8px; padding: 12px; border: 1px solid var(--ink); border-radius: 0; font: 16px/1.6 var(--sans); }
@@ -683,13 +684,14 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
     "iFi","iTi","iSi","iNi","iFe","iTe","iSe","iNe",
     "E","I","N","S","T","F","J","P"
   ];
-  const OFFICIAL_BASE_URL = "https://www.michaelcaloz.com/personality/index.html";
+  const SITE_URL = "https://lvxy.cc/mbti/";
 
   let lang = "zh"; // "zh" | "bi" | "en"
   let started = false;
   let currentInstruction = 1; // 1..5
   let currentQuestion = 0;
-  let externalScoresOverride = null;
+  let externalScoresOverride = null; // scores that came from a link, not from answers given here
+  let ownProgress = null;            // while looking at a link: what this browser had saved, if anything
   let questions = [];
   let dashboardView = "paired"; // "paired" | "ranked"
   let showAllDossiers = false;
@@ -861,18 +863,22 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
     return "";
   }
 
-  function buildQueryParams(s) {
-    const params = ["screen=last"];
-    for (let i = 0; i < SCORE_KEYS.length; i++) {
-      const k = SCORE_KEYS[i];
-      params.push(encodeURIComponent(k) + "=" + encodeURIComponent(s[k]));
-    }
-    return params.join("&");
+  // A result fits in its own address: one base-36 digit per score, in SCORE_KEYS order, each score
+  // doubled because half points exist. It sits after the #, so it is never sent to the server.
+  function encodeScores(s) {
+    return SCORE_KEYS.map(function (k) {
+      return Math.max(0, Math.min(35, Math.round((Number(s[k]) || 0) * 2))).toString(36);
+    }).join("");
   }
 
-  function buildOfficialUrl(s) {
-    return OFFICIAL_BASE_URL + "?" + buildQueryParams(s);
+  function decodeScores(code) {
+    if (!new RegExp("^[0-9a-z]{" + SCORE_KEYS.length + "}$").test(code || "")) return null;
+    const s = createEmptyScores();
+    SCORE_KEYS.forEach(function (k, i) { s[k] = parseInt(code.charAt(i), 36) / 2; });
+    return s;
   }
+
+  function buildResultUrl(s) { return SITE_URL + "#r=" + encodeScores(s); }
 
   // =========================================================================
   // PERSISTENCE
@@ -1018,7 +1024,7 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
     });
 
     $("#brand-name").text(t("Cognitive Functions Test", "荣格八维测试"));
-    $("#btn-reset-top").text(t("Start over", "重新测试")).toggle(started);
+    $("#btn-reset-top").text(externalScoresOverride ? ownTestLabel() : t("Start over", "重新测试")).toggle(started);
     $("#btn-resume-reset").text(t("Start over", "从头开始"));
     $("#btn-resume-continue").attr("aria-label", t("Dismiss", "关闭提示"));
 
@@ -1246,8 +1252,8 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
       "类型家族倾向：" + (famPicked.length ? famPicked.join(", ") : "未选择"),
       "传统四维度：" + (tradPicked.length ? tradPicked.join("") : "未选择"),
       "",
-      "原官网结果链接：",
-      buildOfficialUrl(s)
+      "打开链接看完整结果：",
+      buildResultUrl(s)
     ].join("\n");
   }
 
@@ -1411,7 +1417,7 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
     updateChrome();
 
     try {
-      const hashStr = "#" + buildQueryParams(s);
+      const hashStr = "#r=" + encodeScores(s);
       if (window.location.hash !== hashStr) window.history.replaceState(null, "", hashStr);
     } catch (e) {}
 
@@ -1419,6 +1425,7 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
     $("#view-results").show();
 
     const top1 = ranked[0];
+    const fromLink = !!externalScoresOverride;
     const none = '<span class="none">' + t("None picked", "未选择") + "</span>";
     const weak = Object.keys(FN).filter(function (c) { return s["i" + c] > 0; });
     const famNames = { SJ: ["Traditionalist", "传统守护者"], SP: ["Experiencer", "现实体验者"], NF: ["Idealist", "理想主义者"], NT: ["Conceptualizer", "理性概念者"] };
@@ -1445,13 +1452,15 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
 
     const html =
       '<section class="verdict">' +
-        '<div class="verdict-text"><p>' + t("Your closest match", "你最接近的类型") + "</p>" +
+        '<div class="verdict-text"><p>' + (fromLink ? t("Closest match", "这份结果最接近的类型") : t("Your closest match", "你最接近的类型")) + "</p>" +
           "<h1>" + top1.code + "</h1>" +
           '<p class="verdict-name">' + fmtText(top1.en[7], top1.zh[1]) + "</p>" +
           '<ol class="verdict-stack">' + [top1.dom, top1.aux, top1.ter, top1.inf].map(function (c) {
             return "<li><b>" + c + "</b> " + fnName(c) + "</li>";
           }).join("") + "</ol>" +
-          '<button type="button" class="btn js-share-card">' + t("Make a picture to share", "生成分享图") + "</button></div>" +
+          (fromLink
+            ? '<button type="button" class="btn js-own-test">' + ownTestLabel() + "</button></div>"
+            : '<button type="button" class="btn js-share-card">' + t("Make a picture to share", "生成分享图") + "</button></div>") +
         '<div class="verdict-window">' + MARKS.win([top1.dom, top1.aux, top1.ter, top1.inf]) + "</div>" +
       "</section>" +
 
@@ -1469,7 +1478,7 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
         renderFunctionChart(s) + "</section>" +
 
       '<section class="others">' +
-        "<div><h3>" + t("Weaknesses you picked", "你选的压力弱点") + "</h3><p>" + (weak.length ? weak.join(" ") : none) + "</p><span>" + t("May point to your fourth function", "可能对应你的第四功能") + "</span></div>" +
+        "<div><h3>" + (fromLink ? t("Weaknesses picked", "选出的压力弱点") : t("Weaknesses you picked", "你选的压力弱点")) + "</h3><p>" + (weak.length ? weak.join(" ") : none) + "</p><span>" + t("May point to your fourth function", "可能对应你的第四功能") + "</span></div>" +
         "<div><h3>" + t("Type family", "类型家族") + "</h3><p>" + (fams.length ? fams.join(" ") : none) + "</p><span>" + fams.map(function (c) { return t(famNames[c][0], famNames[c][1]); }).join(t(", ", "，")) + "</span></div>" +
         "<div><h3>" + t("Four letters, answered directly", "直接作答的四个字母") + "</h3><p>" + letters + "</p><span>" + t("From the last four questions", "来自最后四道题") + "</span></div>" +
       "</section>" +
@@ -1477,8 +1486,10 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
       '<section class="block share" id="share-results-box"><div class="block-head"><h2>' + t("Keep or send this result", "保存或发给朋友") + "</h2></div>" +
         '<div class="share-actions">' +
           '<button type="button" class="btn js-share-card">' + t("Make a picture to share", "生成分享图") + "</button>" +
+          '<button type="button" id="btn-copy-link" class="btn quiet">' + t("Copy result link", "复制结果链接") + "</button>" +
           '<button type="button" id="btn-copy-summary" class="btn quiet">' + t("Copy as text", "复制文字结果") + "</button>" +
           '<button type="button" id="btn-print-pdf" class="btn quiet">' + t("Print or save as PDF", "打印或存为 PDF") + "</button>" +
+          '<p class="share-note">' + t("Keep the link and you can open this result again at any time. The scores are in the link itself; nothing is uploaded.", "存好结果链接，以后打开就能直接看到这份结果。分数就写在链接里，没有上传。") + "</p>" +
           '<p id="copy-status-msg" aria-live="polite"></p>' +
           '<div id="copy-fallback-box"><p>' + t("Select and copy:", "请手动全选复制：") + '</p><textarea id="copy-fallback-textarea" readonly></textarea></div>' +
         "</div></section>" +
@@ -1505,6 +1516,10 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
       setTimeout(function () { $("#copy-status-msg").text(""); }, 3500);
     }
     $(".js-share-card").on("click", function () { openShareCard(top1, s); });
+    $(".js-own-test").on("click", openOwnTest);
+    $("#btn-copy-link").on("click", function () {
+      copyTextRobust(buildResultUrl(s), function () { flash(t("Link copied. Open it to see this result.", "链接已复制，打开就能看到这份结果。")); });
+    });
     $("#btn-copy-summary").on("click", function () {
       copyTextRobust(buildShareText(s, ranked), function () { flash(t("Copied.", "已复制，可以直接粘贴到微信。")); });
     });
@@ -1580,7 +1595,22 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
     else renderIntroView(false);
   }
 
+  // Someone looking at a result from a link may have a test of their own in this browser.
+  function isFinished(p) { return !!p && p.started && p.currentQuestion >= questions.length - 1; }
+
+  function ownTestLabel() {
+    if (isFinished(ownProgress)) return t("See my own result", "看我自己的结果");
+    if (ownProgress && ownProgress.started && ownProgress.currentQuestion > 0) return t("Continue my test", "继续我的测试");
+    return t("Take the test", "我也测一下");
+  }
+
+  function openOwnTest() {
+    try { window.history.pushState(null, "", window.location.pathname); } catch (e) { window.location.hash = ""; }
+    window.location.reload();
+  }
+
   function restartTest() {
+    if (externalScoresOverride) { openOwnTest(); return; }
     const msg = lang === "en"
       ? "Reset all answers and start fresh from the beginning?"
       : DATA.uiZh.restartConfirm;
@@ -1605,7 +1635,8 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
     while ((m = re.exec(combined)) !== null) {
       params[decodeURIComponent(m[1].replace(/\+/g, " "))] = decodeURIComponent(m[2].replace(/\+/g, " "));
     }
-    if (params.screen === "last") {
+    if (params.r) return decodeScores(params.r);
+    if (params.screen === "last") { // the original site's format
       const s = createEmptyScores();
       for (let i = 0; i < SCORE_KEYS.length; i++) {
         const k = SCORE_KEYS[i];
@@ -1620,7 +1651,8 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
   window.__MC_ENGINE__ = {
     computeScoresFromQuestions: computeScoresFromQuestions,
     computeRankedTypes: computeRankedTypes,
-    buildOfficialUrl: buildOfficialUrl
+    encodeScores: encodeScores,
+    decodeScores: decodeScores
   };
 
   $(document).ready(function () {
@@ -1630,8 +1662,18 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
     initQuestions(true, null);
 
     const urlScores = parseUrlResultParams();
-    if (urlScores) {
+    const savedHere = urlScores && loadSavedProgress();
+    let isOwn = false;
+    if (isFinished(savedHere)) {
+      restoreProgress(savedHere);
+      isOwn = encodeScores(computeScoresFromQuestions()) === encodeScores(urlScores);
+      if (!isOwn) initQuestions(true, null);
+    }
+    if (isOwn) {
+      renderResultsView(true);
+    } else if (urlScores) {
       externalScoresOverride = urlScores;
+      ownProgress = savedHere;
       started = true;
       currentQuestion = questions.length - 1;
       renderResultsView(true);
@@ -1652,6 +1694,11 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
         renderIntroView(false);
       }
     }
+
+    // Pasting another result link into this tab only changes the #, so load it by hand.
+    window.addEventListener("hashchange", function () {
+      if (parseUrlResultParams() || (externalScoresOverride && !window.location.hash)) window.location.reload();
+    });
 
     // Delegated UI events
     $(document).on("click", ".lang-btn", function () { setLanguage($(this).data("lang")); });
