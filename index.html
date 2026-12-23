@@ -93,10 +93,10 @@ em[style] { display: block; font-style: normal !important; font-size: 14px !impo
 #stage { flex: 1; display: flex; flex-direction: column; }
 .view { display: none; }
 
-#resume-banner { display: none; align-items: center; gap: 20px; padding: 4px var(--gutter); background: var(--ink); color: #fff; font-size: 15px; }
+#resume-banner { display: none; align-items: center; gap: 20px; padding: 4px var(--gutter); background: #ececef; font-size: 15px; }
 #resume-banner .link { margin-left: auto; white-space: nowrap; }
 #btn-resume-continue { position: relative; width: 44px; height: 44px; margin-right: -14px; flex: none; }
-#btn-resume-continue::before, #btn-resume-continue::after { content: ""; position: absolute; left: 14px; top: 21px; width: 16px; height: 2px; background: #fff; transform: rotate(45deg); }
+#btn-resume-continue::before, #btn-resume-continue::after { content: ""; position: absolute; left: 14px; top: 21px; width: 16px; height: 2px; background: var(--ink); transform: rotate(45deg); }
 #btn-resume-continue::after { transform: rotate(-45deg); }
 
 /* ---------- Cover ---------- */
@@ -203,6 +203,7 @@ em[style] { display: block; font-style: normal !important; font-size: 14px !impo
 
 .statement { flex: 1; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 24px; align-content: center; padding: 64px var(--gutter); }
 .statement h1 { grid-column: 1 / span 5; font-size: clamp(36px, 4.6vw, 72px); line-height: 1.16; letter-spacing: -0.02em; }
+.statement .remark { display: block; margin-top: 0.6em; font-size: 0.42em; line-height: 1.5; letter-spacing: 0; }
 .statement .prose { grid-column: 6 / span 6; font-size: clamp(18px, 1.5vw, 21px); padding-top: 0.5em; }
 
 .dock { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: minmax(120px, 13vw) minmax(0, 1fr) minmax(120px, 13vw); min-height: 84px; background: var(--paper); border-top: 1px solid var(--ink); }
@@ -467,6 +468,11 @@ em[style] { display: block; font-style: normal !important; font-size: 14px !impo
   #card-dialog img { width: 100%; height: auto; }
   .card-actions { width: auto; padding: 14px 16px 6px; gap: 10px; border-left: 0; border-top: 1px solid var(--line); text-align: center; }
 }
+
+/* On phones a phrase can be wider than the line. Let it break inside, evenly, instead of
+   pushing a lone question mark onto the next line. */
+@media (max-width: 480px) { :lang(zh) .q-head h1 { word-break: normal; text-wrap: balance; } }
+@media (max-width: 359px) { :lang(zh) h1, :lang(zh) h2 { word-break: normal; text-wrap: balance; } }
 
 @media (max-width: 359px) {
   #brand-name { display: none; }
@@ -1178,7 +1184,7 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
     let html = "";
 
     if (q.cardType === "sectionIntro") {
-      html = '<div class="statement"><h1>' + getField(q, "cardTitle") + '</h1><div class="prose">' + dress(getField(q, "optionAText")) + "</div></div>" + renderDock("");
+      html = '<div class="statement"><h1>' + sectionTitle(q) + '</h1><div class="prose">' + dress(getField(q, "optionAText")) + "</div></div>" + renderDock("");
     } else if (q.cardType === "comparison") {
       const idx = q.answer ? SLIDER_VALUES.indexOf(q.answer) : -1;
       html =
@@ -1223,6 +1229,15 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
     choicesSeen = 0;
     if (scrollAfter) scrollTopNow();
     updateGate();
+  }
+
+  // The Chinese titles carry a remark in brackets. Set a Chinese remark on its own smaller line,
+  // and drop an English one, which only repeats the title.
+  function sectionTitle(q) {
+    const m = String(q.cardTitle_zh || "").match(/^(.+?)（(.+)）$/);
+    if (!m) return getField(q, "cardTitle");
+    const remark = /^[\x00-\x7F]+$/.test(m[2]) ? "" : '<span class="remark">' + m[2] + "</span>";
+    return fmtText(q.cardTitle, m[1] + remark);
   }
 
   function counterText(n, max, total) {
@@ -1633,6 +1648,7 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
 
   function goNext() {
     if (!started || currentQuestion >= questions.length - 1) return;
+    $("#resume-banner").hide();
     const q = questions[currentQuestion];
     if (q.cardType === "comparison" && !q.answer) q.answer = "neutral";
     if (isGrouped(q) && groupStep < GROUPS - 1) {
@@ -1648,6 +1664,7 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
 
   function goBack() {
     if (!started || currentQuestion >= questions.length - 1) return;
+    $("#resume-banner").hide();
     if (isGrouped(questions[currentQuestion]) && groupStep > 0) {
       groupStep--;
       renderQuestionView(true);
