@@ -1478,7 +1478,6 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
         '<div class="share-actions">' +
           '<button type="button" class="btn js-share-card">' + t("Make a picture to share", "生成分享图") + "</button>" +
           '<button type="button" id="btn-copy-summary" class="btn quiet">' + t("Copy as text", "复制文字结果") + "</button>" +
-          '<button type="button" id="btn-copy-url" class="btn quiet">' + t("Copy the official link", "复制原官网链接") + "</button>" +
           '<button type="button" id="btn-print-pdf" class="btn quiet">' + t("Print or save as PDF", "打印或存为 PDF") + "</button>" +
           '<p id="copy-status-msg" aria-live="polite"></p>' +
           '<div id="copy-fallback-box"><p>' + t("Select and copy:", "请手动全选复制：") + '</p><textarea id="copy-fallback-textarea" readonly></textarea></div>' +
@@ -1508,9 +1507,6 @@ void 0===c?d&&"get"in d&&null!==(e=d.get(a,b))?e:(e=n.find.attr(a,b),null==e?voi
     $(".js-share-card").on("click", function () { openShareCard(top1, s); });
     $("#btn-copy-summary").on("click", function () {
       copyTextRobust(buildShareText(s, ranked), function () { flash(t("Copied.", "已复制，可以直接粘贴到微信。")); });
-    });
-    $("#btn-copy-url").on("click", function () {
-      copyTextRobust(buildOfficialUrl(s), function () { flash(t("Link copied.", "链接已复制。")); });
     });
     $("#btn-print-pdf").on("click", function () {
       if (!showAllDossiers) {
